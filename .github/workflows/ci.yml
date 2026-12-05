@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API tests (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test --configuration Release
+
+  sqlserver:
+    name: API tests on SQL Server (real migrations)
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci_test_Passw0rd!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Ci_test_Passw0rd!' -C -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 20
+    env:
+      TEST_SQLSERVER: Server=localhost,1433;User Id=sa;Password=Ci_test_Passw0rd!;TrustServerCertificate=true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test --configuration Release
+
+  web:
+    name: Web build and end-to-end test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Start the API (SQLite, sample data, demo sign-in)
+        working-directory: .
+        run: nohup dotnet run --project src/CaseManager.Api --no-launch-profile > api.log 2>&1 &
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5029
+      - name: Serve the production build
+        run: nohup npx vite preview --host 127.0.0.1 --port 5173 --strictPort > web.log 2>&1 &
+      - name: Wait for both
+        run: |
+          for i in $(seq 1 90); do
+            curl -sf http://127.0.0.1:5029/health && curl -sf http://127.0.0.1:5173/ > /dev/null && exit 0
+            sleep 2
+          done
+          cat ../api.log web.log; exit 1
+      - name: End-to-end and accessibility test
+        run: npm run e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+  docker:
+    name: Docker images and compose smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start SQL Server, API and web
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Sign in through nginx and list cases
+        run: |
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/health && break; sleep 2; done
+          token=$(curl -sf -X POST http://localhost:8080/api/auth/token -H 'Content-Type: application/json' \
+            -d '{"userName":"supervisor.jordan","password":"demo"}' | jq -r .accessToken)
+          total=$(curl -sf -H "Authorization: Bearer $token" http://localhost:8080/api/cases | jq .total)
+          echo "cases in SQL Server: $total"
+          test "$total" -ge 8
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color
+      - run: docker compose down -v

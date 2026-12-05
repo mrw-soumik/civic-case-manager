@@ -1,0 +1,15 @@
+# Build context: the repository root (see docker-compose.yml).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY src/CaseManager.Api/CaseManager.Api.csproj src/CaseManager.Api/
+RUN dotnet restore src/CaseManager.Api/CaseManager.Api.csproj
+COPY src/CaseManager.Api/ src/CaseManager.Api/
+RUN dotnet publish src/CaseManager.Api/CaseManager.Api.csproj -c Release -o /app --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+USER $APP_UID
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "CaseManager.Api.dll"]
