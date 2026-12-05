@@ -39,7 +39,7 @@ public class ApiTests
     [Fact]
     public async Task Health_is_public_but_cases_need_a_token()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var anonymous = api.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/health")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/cases")).StatusCode);
@@ -48,7 +48,7 @@ public class ApiTests
     [Fact]
     public async Task Sign_in_issues_a_working_token_and_rejects_wrong_passwords()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var client = api.CreateClient();
         var bad = await client.PostJson("/api/auth/token", new { userName = "agent.priya", password = "nope" });
         Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
@@ -64,7 +64,7 @@ public class ApiTests
     [Fact]
     public async Task Tokens_expire_after_their_lifetime()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var priya = api.ClientFor("agent.priya");
         Assert.Equal(HttpStatusCode.OK, (await priya.GetAsync("/api/cases")).StatusCode);
         api.Clock.Advance(TimeSpan.FromHours(8) + TimeSpan.FromMinutes(2));
@@ -74,7 +74,7 @@ public class ApiTests
     [Fact]
     public async Task Sign_in_attempts_are_rate_limited()
     {
-        using var api = new ApiFactory { LoginPerMinute = 2 };
+        await using var api = new ApiFactory { LoginPerMinute = 2 };
         var client = api.CreateClient();
         var body = new { userName = "agent.priya", password = "nope" };
         await client.PostJson("/api/auth/token", body);
@@ -85,7 +85,7 @@ public class ApiTests
     [Fact]
     public async Task A_resident_request_is_routed_given_a_target_and_logged()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var c = await Submit(api.ClientFor("resident.alex"), priority: Priority.Urgent);
 
         Assert.Equal("Public Works", c.Department);
@@ -101,7 +101,7 @@ public class ApiTests
     [Fact]
     public async Task Invalid_input_comes_back_as_validation_problems()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var client = api.ClientFor("resident.alex");
         var res = await client.PostJson("/api/cases", new { title = "Hi", description = "short", category = "Pothole" });
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
@@ -119,7 +119,7 @@ public class ApiTests
     [Fact]
     public async Task Each_role_sees_only_its_own_scope()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var c = await Submit(api.ClientFor("resident.alex"));
 
         Assert.Equal(HttpStatusCode.NotFound, (await api.ClientFor("resident.casey").GetAsync($"/api/cases/{c.Id}")).StatusCode);
@@ -135,7 +135,7 @@ public class ApiTests
     [Fact]
     public async Task A_case_moves_through_its_lifecycle_with_a_complete_audit_history()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var supervisor = api.ClientFor("supervisor.jordan");
         var priya = api.ClientFor("agent.priya");
         var c = await Submit(api.ClientFor("resident.alex"));
@@ -170,7 +170,7 @@ public class ApiTests
     [Fact]
     public async Task Roles_and_states_limit_what_can_happen()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var supervisor = api.ClientFor("supervisor.jordan");
         var priya = api.ClientFor("agent.priya");
         var alex = api.ClientFor("resident.alex");
@@ -192,7 +192,7 @@ public class ApiTests
     [Fact]
     public async Task Assignment_is_for_supervisors_and_agents_of_the_right_department()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var supervisor = api.ClientFor("supervisor.jordan");
         var c = await Submit(api.ClientFor("resident.alex"));
 
@@ -210,7 +210,7 @@ public class ApiTests
     [Fact]
     public async Task A_stale_version_cannot_overwrite_someone_elses_change()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var supervisor = api.ClientFor("supervisor.jordan");
         var stale = await Submit(api.ClientFor("resident.alex"));
 
@@ -223,7 +223,7 @@ public class ApiTests
     [Fact]
     public async Task Overdue_cases_are_flagged_filtered_and_reported()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var supervisor = api.ClientFor("supervisor.jordan");
         var urgent = await Submit(supervisor, "Water main break", "Water coming up through the road", Priority.Urgent);
         await Submit(supervisor, "Noise complaint", "Late-night generator noise", Priority.Low);
@@ -243,7 +243,7 @@ public class ApiTests
     [Fact]
     public async Task Comments_append_to_the_history_of_visible_cases_only()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var c = await Submit(api.ClientFor("resident.alex"));
         var res = await api.ClientFor("resident.alex").PostJson($"/api/cases/{c.Id}/comments", new { text = "It got bigger today." });
         var detail = await res.Read<CaseDetail>();
@@ -255,7 +255,7 @@ public class ApiTests
     [Fact]
     public async Task Lists_page_and_search_by_title()
     {
-        using var api = new ApiFactory();
+        await using var api = new ApiFactory();
         var alex = api.ClientFor("resident.alex");
         await Submit(alex, title: "Pothole on Elm Crescent");
         await Submit(alex, "Streetlight outage", "Streetlight flickering at night");

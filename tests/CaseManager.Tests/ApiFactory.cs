@@ -7,7 +7,6 @@ using CaseManager.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -74,19 +73,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return client;
     }
 
-    protected override void Dispose(bool disposing)
+    public override async ValueTask DisposeAsync()
     {
-        if (disposing && SqlServer is not null)
-        {
-            using var scope = Services.CreateScope();
-            scope.ServiceProvider.GetRequiredService<CaseDbContext>().Database.EnsureDeleted();
-        }
-        base.Dispose(disposing);
-        if (disposing && SqlServer is null)
-        {
-            SqliteConnection.ClearAllPools();
-            foreach (var suffix in new[] { "", "-shm", "-wal" }) File.Delete(_sqlitePath + suffix);
-        }
+        // Drop the test database while the app's services are still alive (SQL Server and SQLite alike).
+        await using (var scope = Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<CaseDbContext>().Database.EnsureDeletedAsync();
+        await base.DisposeAsync();
     }
 }
 
