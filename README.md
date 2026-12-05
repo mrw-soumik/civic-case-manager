@@ -56,9 +56,9 @@ stateDiagram-v2
 | US-07 | Overdue cases are flagged, filterable and reported | `Overdue_cases_are_flagged_filtered_and_reported`, `Overdue_means_open_and_past_the_target` |
 | US-08 | Invalid input returns field-level validation messages | `Invalid_input_comes_back_as_validation_problems` |
 | US-09 | Sign-in tokens expire, wrong passwords are refused and sign-in attempts are rate-limited | `Tokens_expire_after_their_lifetime`, `Sign_in_issues_a_working_token_and_rejects_wrong_passwords`, `Sign_in_attempts_are_rate_limited` |
-| US-10 | The web app works end to end for each role and meets WCAG 2.1 AA in light and dark mode, on desktop and phone | `web/e2e/smoke.mjs` |
+| US-10 | The web app works end to end for each role and passes automated axe-core checks for WCAG 2.1 A and AA in light and dark mode, on desktop and phone | `web/e2e/smoke.mjs` |
 
-The 26 tests (rules and API) run in CI twice: once on SQLite, and once on SQL Server with the real migrations applied. The end-to-end test signs in as a resident, a supervisor and an agent, takes one request from submission to closure through the UI, and runs axe-core on all 10 screens.
+The 26 tests (rules and API) run in CI twice: once on SQLite, and once on SQL Server with the real migrations applied. The end-to-end test signs in as a resident, a supervisor and an agent, takes one request from submission to closure through the UI, and runs axe-core on all 10 screens (0 automated violations). Automated checks catch many issues but don't establish full WCAG conformance; a manual review with assistive technology is listed under next steps.
 
 ## Architecture
 
@@ -129,6 +129,7 @@ cd web && npm run e2e                                            # with the API 
 ## Limitations and next steps
 
 - Connect Microsoft Entra ID instead of the demo user directory.
+- A manual accessibility review with a screen reader and keyboard-only use, beyond the automated checks.
 - Email or Teams notifications on assignment and resolution, and file attachments.
 - Average resolution time is calculated in memory (fine for thousands of cases); move it to SQL as volumes grow.
 - Publish a hosted demo (for example Azure App Service with Azure SQL).
